@@ -252,11 +252,12 @@ A statement whose subject breaks the profile's subject rules counts the same way
 reads `subject outside the profile's rules; body not read` in place of the payload's types. A kind
 that is not text is written `kind not read`.
 
-A Manifest reads the statements about its own entity. When its entity has none and `documents`
-exactly one entity, by an active, undisputed `PRV_RELATION`, the Manifest reads the statements
-about that entity instead: a digital object's images reproduce the work it documents. Its "Rights
-statement" entries are then the work's, so you see which statements `rights` comes from, and its
-"Documents" entry names the work. A `documents` relation to a record that is not a `PRV_ENTITY`
+A Manifest reads the statements about its own entity. When its entity has none, or only V1.3
+`moral_rights` and `cultural_protocol` statements, and `documents` exactly one entity, by an active,
+undisputed `PRV_RELATION`, the Manifest also reads the statements about that entity: a digital
+object's images reproduce the work it documents. Its "Rights statement" entries then include the
+work's, so you see which statements `rights` comes from, and its "Documents" entry names the work.
+A `documents` relation to a record that is not a `PRV_ENTITY`
 does not count. A relation to an entity whose subject breaks the profile's subject rules counts as
 documenting a second entity, whether it names that entity by local ID or by subject ID. The
 "Documents" entry names such an entity by the registry and its subject ID. A relation from the

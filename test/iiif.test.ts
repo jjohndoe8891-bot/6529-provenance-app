@@ -1543,6 +1543,42 @@ describe("buildIiif rules", () => {
         ]);
       });
 
+      const neutral = (kind: string, about: string): ProfilePayload => ({
+        ...statement(
+          kind === "moral_rights"
+            ? { scope: "attribution", status: "asserted" }
+            : {
+                scope: "access",
+                status: "community_protocol",
+                protocol: { name: "A protocol", uri: "https://example.org/p" },
+              },
+          kind,
+          about,
+        ),
+        profile: "PRV_PROFILE_V1.3",
+      });
+
+      it.each([
+        ["moral_rights", "W-R"],
+        ["cultural_protocol", "W-R"],
+        ["moral_rights", "MED-R"],
+        ["cultural_protocol", "MED-R"],
+      ])("takes the work's rights with a %s statement about %s, and lists both", (kind, about) => {
+        const m = build([work("W-R"), relation("REL-1", "W-R")], [inCopyright(), neutral(kind, about)]);
+        expect(m.rights).toBe("http://rightsstatements.org/vocab/InC/1.0/");
+        expect(rightsRows(m).map((r) => r.split(";")[0])).toEqual(["kind copyright_status", `kind ${kind}`]);
+        expect(checks.checkIiif(m)).toEqual([]);
+      });
+
+      it("sets no rights beside a takedown about the work when its own statement is a cultural protocol", () => {
+        const takedown = statement({ scope: "display", status: "restricted" }, "takedown");
+        const m = build(
+          [work("W-R"), relation("REL-1", "W-R")],
+          [inCopyright(), takedown, neutral("cultural_protocol", "MED-R")],
+        );
+        expect(m.rights).toBeUndefined();
+      });
+
       it("reads no work through a disputed or withdrawn relation", () => {
         for (const change of [{ assertion: { mode: "disputed" } }, { status: "withdrawn" }]) {
           const m = build([work("W-R"), { ...relation("REL-1", "W-R"), ...change }], [inCopyright()]);
