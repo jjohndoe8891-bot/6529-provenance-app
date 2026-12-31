@@ -55,6 +55,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from prv.crypto import hex0x, keccak256, raw_cid_string  # noqa: E402
+from prv.strictjson import limit_nesting  # noqa: E402
 
 DEFAULT_GATEWAY = "https://media.6529.io/ipfs/"
 MAX_MANIFEST_BYTES = 64 << 20
@@ -471,8 +472,9 @@ def main(argv: list[str], budget: Budget | None = None) -> int:
         return 1
     try:
         manifest = json.loads(manifest_bytes)
+        limit_nesting(manifest)
     except (ValueError, RecursionError):
-        # RecursionError: arrays or objects nested past Python's recursion limit.
+        # RecursionError: arrays or objects nested past Python's recursion limit or MAX_NESTING.
         print("the manifest is not JSON this tool can read; nothing written")
         return 1
     rows = manifest.get("records") if isinstance(manifest, dict) else None

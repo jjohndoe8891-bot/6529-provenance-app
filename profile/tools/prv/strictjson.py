@@ -12,6 +12,10 @@ import re
 # into one code point. UTF-8 cannot encode it, and I-JSON (RFC 7493, section 2.1) forbids it.
 _SURROGATE = re.compile("[\ud800-\udfff]")
 
+# How deep parsed JSON may nest. Python's parser stops near 1,000 levels in 3.10 and near 10,000 in
+# 3.12, but from 3.14 only the size of the C stack stops it.
+MAX_NESTING = 10_000
+
 
 def _no_duplicates(pairs):
     out, dup = {}, set()
@@ -50,12 +54,24 @@ def _lone_surrogate(value) -> bool:
     return False
 
 
+def limit_nesting(value) -> None:
+    """Raise RecursionError, as Python's parser does, when arrays and objects nest deeper than
+    MAX_NESTING. A loop over one level at a time, so deep nesting costs no recursion."""
+    level, depth = [value], 0
+    while level := [v for v in level if isinstance(v, (dict, list))]:
+        depth += 1
+        if depth > MAX_NESTING:
+            raise RecursionError(f"arrays and objects nest deeper than {MAX_NESTING}")
+        level = [x for v in level for x in (v.values() if isinstance(v, dict) else v)]
+
+
 def loads(text: str):
     """Parse JSON, refusing what I-JSON (RFC 7493) refuses: duplicate member names, NaN or
     Infinity, a number too large for a 64-bit float, such as 1e400, and a lone surrogate in a
     string or a member name. An integer token stays a Python int of any size, and a token with a
     fraction or an exponent becomes a float, so the number rule can see what the document wrote."""
     value = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constant, parse_float=_finite)
+    limit_nesting(value)
     if _lone_surrogate(value):
         raise ValueError("a string or a member name holds a lone surrogate, which UTF-8 cannot encode")
     return value

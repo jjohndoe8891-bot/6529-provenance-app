@@ -76,10 +76,10 @@ the exit status ([vocabularies.md](vocabularies.md)).
 
 Every file gets `PASS` or `FAIL`, whatever it holds, and the files named after it are still
 checked. A file over the [input limit](#limits) fails with `INPUT_SIZE`. A file that is not UTF-8
-JSON, or nests too deep for Python's parser, fails with `PARSE`. A payload nested past the
-profile's limit fails with `DEPTH` before any other check reads it. If a check itself fails on a
-file, the file fails with `CHECKER`, never passes. Given a file nested 100,000 deep and then a
-payload nested 65 deep, it prints this, with the paths shortened:
+JSON, or nests more than 10,000 deep or too deep for Python's parser, fails with `PARSE`. A payload
+nested past the profile's limit fails with `DEPTH` before any other check reads it. If a check
+itself fails on a file, the file fails with `CHECKER`, never passes. Given a file nested 100,000
+deep and then a payload nested 65 deep, it prints this, with the paths shortened:
 
 ```text
 FAIL deep.json
@@ -313,7 +313,7 @@ stub, is the full payload held off-chain ([gaps.md](gaps.md#sealed-records)). An
 | Code | Failure |
 | --- | --- |
 | `INPUT_SIZE` | The record file is larger than 16 MiB |
-| `PARSE` | The file cannot be read as UTF-8 JSON: a syntax error, a duplicate member name, `NaN`, a number too large for a 64-bit float such as `1e400`, a lone surrogate such as `\ud800`, or nesting too deep for Python's parser |
+| `PARSE` | The file cannot be read as UTF-8 JSON: a syntax error, a duplicate member name, `NaN`, a number too large for a 64-bit float such as `1e400`, a lone surrogate such as `\ud800`, or nesting more than 10,000 deep or too deep for Python's parser |
 | `DEPTH` | The payload or the disclosed payload nests arrays and objects more than 64 deep |
 | `CHECKER` | A check failed on the file; the file is not accepted, and the message names the fault |
 | `ENVELOPE` | An envelope field is missing, has the wrong type or is out of range, such as version 0 or a `recordType` outside `^[A-Z][A-Z0-9_]*$`, or the envelope has a field the checker does not know |

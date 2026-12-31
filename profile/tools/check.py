@@ -2164,17 +2164,12 @@ def check_fetch_release() -> list[str]:
                     out.append(f"fetch_release: the second run did not resume: {short(text)}")
 
                 # The deadline passes once the manifest is read, while the records are checked
-                # again: the run is not recorded complete, and the records stay.
-                holder: dict = {}
-
+                # again: the run is not recorded complete, and the records stay. The run before was
+                # complete, and this one records that it is not once it has the manifest.
                 def late_clock():
-                    b = holder.get("budget")
-                    past = (b is not None and b.used >= len(manifest)
-                            and threading.current_thread() is threading.main_thread())
-                    return 1e9 if past else 0.0
+                    return 0.0 if (fr.read_state(part) or {}).get("complete") else 1e9
 
                 late = fr.Budget(fr.DEFAULT_MAX_SECONDS, fr.DEFAULT_MAX_BYTES, clock=late_clock)
-                holder["budget"] = late
                 code, text = run(part, "--gateway", f"{a_url}/ipfs/", budget=late)
                 state = fr.read_state(part)
                 if (code != 1 or "time budget" not in text or not state or state.get("complete") is not False
