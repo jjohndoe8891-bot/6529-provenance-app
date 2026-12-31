@@ -1032,6 +1032,34 @@ describe("relations in time", () => {
     }
   });
 
+  it.each([
+    ["agent", "HumanMadeObject", true],
+    ["group", "HumanMadeObject", true],
+    ["place", "HumanMadeObject", false],
+    ["collection", "HumanMadeObject", false],
+    ["agent", "Set", true],
+    ["group", "Set", true],
+    ["place", "Set", false],
+  ])(
+    "keeps to the class schemas with a thing held by a %s (%s)",
+    async (kind, cls, carried) => {
+      const checks = await loadStandardsChecks();
+      const source = cls === "Set" ? "EX-S-0401" : "EX-W-0401";
+      const held = version({
+        record_type: "PRV_RELATION",
+        kind: "held_by",
+        subject: { ns: "example.org", local_id: "EX-R-0402" },
+        body: { source: ref(source), target: ref("EX-K-0402") },
+      });
+      const result = run([object, set, ent("EX-K-0402", kind, { label: { en: "A holder" } }), held]);
+      const doc = byLabel(result.documents, cls, cls === "Set" ? "A set" : "A held thing");
+      expect(checks.checkLinkedArt(doc)).toEqual([]);
+      expect(doc[cls === "Set" ? "used_for" : "current_custodian"] !== undefined).toBe(carried);
+      expect(result.skipped).toHaveLength(carried ? 0 : 1);
+    },
+    60_000,
+  );
+
   it("leaves out membership and custody whose when has closed, and says why", () => {
     const { doc, skipped } = mapped("1990/1995");
     expect(doc["member_of"]).toBeUndefined();
