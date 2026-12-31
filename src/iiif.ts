@@ -244,6 +244,17 @@ function langMap(v: unknown): Record<string, string> | undefined {
 const toIiif = (m: Record<string, string>): LanguageMap =>
   Object.fromEntries(Object.entries(m).map(([k, s]) => [k, [s]]));
 
+/**
+ * Adds a name to the first map with the same languages, or as a map of its own. A client shows one
+ * language of a map, so names that differ in language would hide each other in one map.
+ */
+function addName(maps: LanguageMap[], name: LanguageMap): void {
+  const languages = (m: LanguageMap): string => JSON.stringify(Object.keys(m).sort());
+  let map = maps.find((m) => languages(m) === languages(name));
+  if (!map) maps.push((map = {}));
+  addTo(map, name);
+}
+
 function addTo(target: LanguageMap, m: LanguageMap): void {
   for (const [k, values] of Object.entries(m)) {
     // An own property only, defined rather than assigned: a key such as `constructor` or
@@ -911,7 +922,7 @@ export function buildIiif(records: readonly IiifSourceRecord[], options: IiifOpt
   const commonMetadata = (e: Entry, statements: readonly IiifSourceRecord[]): IiifLabelValue[] => {
     const p = e.rec.payload;
     const md: IiifLabelValue[] = [{ label: field("Kind"), value: plain(p.kind) }];
-    const creators: LanguageMap = {};
+    const creators: LanguageMap[] = [];
     const createdBy = e.body["created_by"];
     if (Array.isArray(createdBy))
       for (const c of createdBy) {
@@ -919,14 +930,14 @@ export function buildIiif(records: readonly IiifSourceRecord[], options: IiifOpt
         const name = refLabel(c["agent"], p.subject.ns);
         const role = str(c["role"]);
         if (!name) continue;
-        addTo(
+        addName(
           creators,
           Object.fromEntries(
             Object.entries(name).map(([k, v]) => [k, v.map((s) => (role ? `${s} (${role})` : s))]),
           ),
         );
       }
-    if (Object.keys(creators).length > 0) md.push({ label: field("Creator"), value: creators });
+    for (const value of creators) md.push({ label: field("Creator"), value });
     const date = str(e.body["date"]);
     if (date) md.push({ label: field("Date"), value: plain(date) });
     // V1.3: the date as its source wrote it, in that source's languages.
@@ -952,9 +963,9 @@ export function buildIiif(records: readonly IiifSourceRecord[], options: IiifOpt
       const uris = Array.isArray(list) ? list.filter((t): t is string => typeof t === "string") : [];
       if (uris.length > 0) md.push({ label: field(name), value: { none: uris } });
     }
-    const documented: LanguageMap = {};
-    for (const t of documents.get(e.key) ?? []) addTo(documented, keyLabel(t));
-    if (Object.keys(documented).length > 0) md.push({ label: field("Documents"), value: documented });
+    const documented: LanguageMap[] = [];
+    for (const t of documents.get(e.key) ?? []) addName(documented, keyLabel(t));
+    for (const value of documented) md.push({ label: field("Documents"), value });
     for (const r of inLocalIdOrder(statements))
       md.push({ label: field("Rights statement"), value: field(statementText(r)) });
     md.push({ label: field("Record"), value: plain(`${p.subject.local_id}, version ${e.rec.version}`) });
