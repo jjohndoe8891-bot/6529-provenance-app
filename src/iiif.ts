@@ -804,21 +804,24 @@ export function buildIiif(records: readonly IiifSourceRecord[], options: IiifOpt
   };
 
   // The rights statements a Manifest reads, for `rights` and for its "Rights statement" entries:
-  // those about its entity. An entity with none that `documents` exactly one entity reads that
-  // entity's, since a digital object's images reproduce the work it documents. A `documents`
+  // those about its entity. An entity with none, or with V1.3 moral rights and cultural protocols
+  // only, that `documents` exactly one entity reads that entity's too, since a digital object's
+  // images reproduce the work it documents. A `documents`
   // relation whose payload lacks the profile's types never names that entity, but it can rule it
   // out: unless its target reads as the same entity or as a record that is not an entity, it may
   // document a second one, and the Manifest reads none.
   const isEntityKey = (k: string): boolean => keyParts(k)[1] === "PRV_ENTITY";
+  const isNeutral = (r: IiifSourceRecord): boolean =>
+    isProfileV13(r.payload) && NEUTRAL_KINDS.has(r.payload.kind);
   const manifestStatements = (e: Entry): readonly IiifSourceRecord[] => {
     const own = rightsFor.get(e.key) ?? [];
-    if (own.length > 0) return own;
+    if (!own.every(isNeutral)) return own;
     const documented = (documents.get(e.key) ?? []).filter(isEntityKey);
-    if (documented.length !== 1) return [];
+    if (documented.length !== 1) return own;
     const work = documented[0]!;
     const unread = unreadDocuments.get(e.key) ?? [];
-    if (unread.some((t) => t === undefined || (isEntityKey(t) && t !== work))) return [];
-    return rightsFor.get(work) ?? [];
+    if (unread.some((t) => t === undefined || (isEntityKey(t) && t !== work))) return own;
+    return [...own, ...(rightsFor.get(work) ?? [])];
   };
   // Rights statements in local ID order, each listed with its qualifiers. A statement whose body is
   // not read is listed by its kind, visibility and profile; one whose payload lacks the profile's
@@ -889,7 +892,7 @@ export function buildIiif(records: readonly IiifSourceRecord[], options: IiifOpt
     // its kind alone says it neither grants nor withholds a use of the images. Only a payload that
     // names V1.3 gets this; under an unknown profile the kind is unread and the record still stops
     // `rights` below.
-    const statements = all.filter((r) => !(isProfileV13(r.payload) && NEUTRAL_KINDS.has(r.payload.kind)));
+    const statements = all.filter((r) => !isNeutral(r));
     // A statement whose body is not read could conflict, and so could a restriction or a takedown.
     if (statements.some((r) => !bodyRead(r) || BLOCKING_KINDS.has(r.payload.kind))) return undefined;
     // The one statement on image reproduction is the candidate. Without one, the one statement with
