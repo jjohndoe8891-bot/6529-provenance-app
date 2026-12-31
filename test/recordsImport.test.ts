@@ -360,6 +360,24 @@ describe("recordFromFile", () => {
     expect(new TextDecoder().decode(f.canonical)).toBe("Intro\n# The Title #\nBody\n");
   });
 
+  it.each([
+    ["a closing run of # after a space", "# The Title #\n", "The Title"],
+    ["a # that is part of the last word", "# Prelude in C#\n", "Prelude in C#"],
+    ["an empty heading before a paragraph", "#\n\nFirst paragraph.\n", "doc.md"],
+    ["a comment in a code block above it", "```sh\n# install first\n```\n\n# The Title\n", "The Title"],
+  ])("takes the first heading as label with %s", (_name, text, label) => {
+    const f = recordFromFile("doc.md", new TextEncoder().encode(text), {
+      recordType: "PUBLIC_DOCUMENT",
+      schema: "PUBLIC_DOCUMENT_V1",
+      canonicalization: "RAW_BYTES",
+      algorithm: 2,
+      subjectTemplate: "x:{name}",
+      effectiveAt: 1n,
+      label: "heading",
+    });
+    expect(f.input.label).toBe(label);
+  });
+
   it("cuts a label to the build's limit at a code point", () => {
     const options = {
       recordType: "PUBLIC_DOCUMENT",
