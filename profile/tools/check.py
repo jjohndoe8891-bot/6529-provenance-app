@@ -1864,6 +1864,22 @@ def check_hostile_files() -> list[str]:
             code = validate([good, good], None, check=raises)
         if buf.getvalue().count("error CHECKER:") != 2 or code != 1:
             out.append("untrusted input: a check that raises did not fail each file with CHECKER")
+        # A folder with no record files is refused; it never starts the self-test.
+        (d / "empty").mkdir()
+        global self_test
+        real, started = self_test, []
+        self_test = lambda: started.append(1) or 0
+        try:
+            for args in ([str(d / "empty")], [str(good), str(d / "empty")]):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        code = main(args)
+                    except SystemExit as e:
+                        code = e.code
+                if code != 2 or started:
+                    out.append("untrusted input: a folder with no record files was not refused")
+        finally:
+            self_test = real
         # A policy file that names a key twice is refused, as a record file is.
         dup = d / "duplicate-policy.json"
         dup.write_text(f'{{"policy": "{vocab.POLICY_LITERAL}", "licence": [], "licence": ["https://x.org/"]}}',
@@ -2741,7 +2757,13 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     # A folder stands for the .json files directly inside it, in name order, so a whole release
     # fits on one command line.
-    a.files = [g for f in a.files for g in (sorted(f.glob("*.json")) if f.is_dir() else [f])]
+    files = []
+    for f in a.files:
+        found = sorted(f.glob("*.json")) if f.is_dir() else [f]
+        if not found:
+            ap.error(f"{f} has no .json files directly inside it")
+        files += found
+    a.files = files
     policy = None
     if a.vocabulary and a.vocabulary_only:
         ap.error("give --vocabulary or --vocabulary-only, not both")
