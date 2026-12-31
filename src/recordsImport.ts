@@ -352,6 +352,29 @@ export interface FileRecord {
 }
 
 /**
+ * The text of the first `#` heading with text, outside fenced code blocks. As CommonMark reads it, a
+ * closing run of `#` counts only after a space or tab.
+ */
+function firstHeading(text: string): string | undefined {
+  let fence: string | undefined;
+  for (const line of text.split(/\r\n?|\n/)) {
+    const mark = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line);
+    if (fence !== undefined) {
+      if (mark?.[1]?.startsWith(fence) && mark[2]!.trim() === "") fence = undefined;
+      continue;
+    }
+    if (mark) {
+      fence = mark[1];
+      continue;
+    }
+    const content = /^ {0,3}#{1,6}[ \t]+(.*)$/.exec(line)?.[1];
+    const heading = content?.replace(/(^|[ \t]+)#+[ \t]*$/, "").trim();
+    if (heading) return heading;
+  }
+  return undefined;
+}
+
+/**
  * Builds a record from a file's bytes: canonical form, digest, CIDv1 and subject ID. The CID is the
  * one IPFS gives the canonical bytes with the settings `unixfsFileCidV1` documents: a raw block up
  * to 1 MiB, a dag-pb root over 1 MiB raw leaves above it. Throws for a canonicalization the package
@@ -377,8 +400,7 @@ export function recordFromFile(name: string, bytes: Uint8Array, o: FileRecordOpt
   let label = "";
   if (o.label === "name") label = name;
   if (o.label === "heading") {
-    const m = /^#{1,6}\s+(.+?)\s*#*\s*$/m.exec(new TextDecoder().decode(canonical.bytes));
-    label = m?.[1] ?? name;
+    label = firstHeading(new TextDecoder().decode(canonical.bytes)) ?? name;
   }
   // Drops whole code points, so a surrogate pair is never split.
   const points = Array.from(label);
