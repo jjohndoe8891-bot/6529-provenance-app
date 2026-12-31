@@ -429,6 +429,75 @@ describe("buildIiif rules", () => {
         for (const t of texts) expect(t.startsWith("<") && t.endsWith(">"), t).toBe(false);
   });
 
+  describe("the names in one metadata entry", () => {
+    // Section 4.4 of Presentation 3.0: a client shows all values of the language that matches best,
+    // and values under `none` only when no language matches.
+    const shown = (value: Record<string, string[]>, language: string): string[] =>
+      value[language] ?? value["none"] ?? Object.values(value)[0]!;
+    const agent = (id: string, label: Record<string, string>) => entity(id, { label }, { kind: "agent" });
+    const creatorsShown = (agents: ProfilePayload[], language: string): string[] => {
+      const painting = entity("W-1", {
+        label: { en: "A painting" },
+        media: [media("component", "bafkone")],
+        created_by: ["A-1", "A-2"].map((id) => ({
+          agent: { record_type: "PRV_ENTITY", local_id: id },
+          role: "artist",
+        })),
+      });
+      const m = buildIiif(
+        [painting, ...agents].map((p) => rec(p)),
+        opts([["bafkone", 1, 1]]),
+      ).manifests[0]!;
+      expect(checks.checkIiif(m.json)).toEqual([]);
+      return m.json.metadata
+        .filter((r) => r.label["en"]?.[0] === "Creator")
+        .flatMap((r) => shown(r.value, language));
+    };
+
+    it("shows both creators when their labels have the same language", () => {
+      expect(creatorsShown([agent("A-1", { en: "Ann" }), agent("A-2", { en: "Ben" })], "en")).toEqual([
+        "Ann (artist)",
+        "Ben (artist)",
+      ]);
+    });
+
+    it("shows both creators when their labels have different languages", () => {
+      expect(creatorsShown([agent("A-1", { en: "Ann" }), agent("A-2", { ja: "\u7532" })], "en")).toEqual([
+        "Ann (artist)",
+        "\u7532 (artist)",
+      ]);
+    });
+
+    it("shows a creator whose record is not in the build beside one that is", () => {
+      expect(creatorsShown([agent("A-1", { en: "Ann" })], "en")).toEqual(["Ann (artist)", "A-2 (artist)"]);
+    });
+
+    it("shows both works an image documents when their labels have different languages", () => {
+      const image = entity("M-1", { label: { en: "Image" }, media: [media("derivative", "bafkone")] });
+      const works = [entity("W-1", { label: { en: "Dawn" } }), entity("W-2", { label: { fr: "Aube" } })];
+      const relations = ["W-1", "W-2"].map((id): ProfilePayload => ({
+        profile: "PRV_PROFILE_V1.1",
+        record_type: "PRV_RELATION",
+        kind: "documents",
+        subject: { ns: "example", local_id: `R-${id}` },
+        status: "active",
+        visibility: "public",
+        body: {
+          source: { record_type: "PRV_ENTITY", local_id: "M-1" },
+          target: { record_type: "PRV_ENTITY", local_id: id },
+        },
+      }));
+      const m = buildIiif(
+        [image, ...works, ...relations].map((p) => rec(p)),
+        opts([["bafkone", 1, 1]]),
+      ).manifests[0]!.json;
+      const names = m.metadata
+        .filter((r) => r.label["en"]?.[0] === "Documents")
+        .flatMap((r) => shown(r.value, "en"));
+      expect(names).toEqual(["Dawn", "Aube"]);
+    });
+  });
+
   it("links a documentation image and never paints it", () => {
     const work = entity("W-1", {
       label: { en: "Work" },
@@ -1533,7 +1602,7 @@ describe("buildIiif rules", () => {
         expect(m.rights).toBeUndefined();
         expect(rightsRows(m)).toEqual([]);
         // The second work is named by the registry and its subject ID; no text comes from its record.
-        const documents = JSON.stringify(m.metadata.find((x) => x.label["en"]?.[0] === "Documents"));
+        const documents = JSON.stringify(m.metadata.filter((x) => x.label["en"]?.[0] === "Documents"));
         expect(documents).toContain(`${REGISTRY} ${id}`);
         expect(documents).not.toContain("W 2");
       });
