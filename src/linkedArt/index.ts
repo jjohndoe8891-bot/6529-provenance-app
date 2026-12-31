@@ -997,6 +997,9 @@ class Exporter {
         break;
       }
       case "held_by": {
+        // The Linked Art API takes a Person or a Group as a custodian and as an activity's actor.
+        if (target.cls !== "Person" && target.cls !== "Group")
+          return this.skip(v, `held_by a ${target.cls} has no Linked Art property`);
         if (source.cls === "Set")
           push(source.doc, "used_for", {
             type: "Activity",
